@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scientific Compliance AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- THEME VARIABLES --- */
+        :root {
+            /* DARK MODE (Default) */
+            --bg-core: #0f172a;      /* Slate 900 */
+            --bg-grad-start: #1e293b;
+            --bg-grad-end: #020617;
+            --panel-bg: rgba(30, 41, 59, 0.6);
+            --panel-border: rgba(148, 163, 184, 0.1);
+            
+            --text-main: #e2e8f0;    /* Light Slate */
+            --text-muted: #94a3b8;   /* Muted Slate */
+            
+            --accent: #06b6d4;       /* Cyan */
+            --accent-glow: rgba(6, 182, 212, 0.3);
+            --scanner-color: #06b6d4;
+        }
+
+        [data-theme="light"] {
+            /* LIGHT MODE */
+            --bg-core: #f8fafc;      /* Slate 50 */
+            --bg-grad-start: #e2e8f0;
+            --bg-grad-end: #f1f5f9;
+            --panel-bg: rgba(255, 255, 255, 0.95); /* More opaque for readability */
+            --panel-border: rgba(0, 0, 0, 0.15);   /* Darker border */
+            
+            --text-main: #0f172a;    /* Dark Slate (Black-ish) for readability */
+            --text-muted: #334155;   /* Darker Slate for secondary text */
+            
+            --accent: #0284c7;       /* Blue 600 */
+            --accent-glow: rgba(2, 132, 199, 0.2);
+            --scanner-color: #0284c7;
+        }
+
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background-color: var(--bg-core);
+            color: var(--text-main);
+            transition: background 0.5s, color 0.5s;
+        }
+
+        #particle-canvas {
+            position: fixed; inset: 0; z-index: -1;
+            background: radial-gradient(circle, var(--bg-grad-start), var(--bg-grad-end));
+        }
+        
+        .glass-panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--panel-border);
+            color: var(--text-main);
+        }
+        
+        .scanner-line {
+            position: absolute; width: 100%; height: 2px;
+            background: var(--scanner-color);
+            box-shadow: 0 0 10px var(--scanner-color);
+            opacity: 0; pointer-events: none;
+        }
+        .scanning .scanner-line { animation: scan 2s linear infinite; }
+        @keyframes scan { 0% { top: 0%; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+        
+        /* Inputs */
+        textarea {
+            color: var(--text-main) !important;
+            background: transparent;
+        }
+        textarea::placeholder {
+            color: var(--text-muted);
+            opacity: 0.7;
+        }
+        
+        /* Typography */
+        h1, h2, h3, h4, span, p, div { color: inherit; } 
+
+        .animate-enter { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Loader */
+        .loader-overlay {
+            position: fixed; inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(5px);
+            z-index: 50; display: none;
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+        [data-theme="light"] .loader-overlay { background: rgba(255, 255, 255, 0.9); }
+        .spinner-ring { width: 80px; height: 80px; border: 4px solid transparent; border-top-color: var(--accent); border-right-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-4 md:p-8 relative">
+    <canvas id="particle-canvas"></canvas>
+
+    <div id="loading" class="loader-overlay">
+        <div class="relative"><div class="spinner-ring"></div><div class="absolute inset-0 flex items-center justify-center font-bold text-xs" style="color: var(--accent)">AI</div></div>
+        <div class="mt-4 font-bold tracking-[0.2em] animate-pulse" style="color: var(--accent)">PROCESSING...</div>
+    </div>
+
+    <header class="text-center mb-8 animate-enter relative">
+        <div class="absolute top-0 right-0 md:right-4 cursor-pointer p-2" onclick="toggleTheme()">
+            <svg id="icon-moon" class="w-6 h-6 text-slate-800 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+            <svg id="icon-sun" class="w-6 h-6 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+        </div>
+        <h1 class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-600">SCIENTIFIC COMPLIANCE AI</h1>
+    </header>
+
+    <main class="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <section class="lg:col-span-12 animate-enter delay-100">
+            <div class="glass-panel rounded-xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 border-l-4 border-blue-500">
+                <div class="flex items-center gap-3">
+                    <div class="bg-blue-500/20 p-2 rounded text-blue-400"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg></div>
+                    <div>
+                        <h3 class="font-bold text-sm" style="color: var(--text-main)">Active Protocol</h3>
+                        <p id="status" class="text-xs" style="color: var(--text-muted)">No rules loaded.</p>
+                    </div>
+                </div>
+                
+                <div class="flex gap-2">
+                    <label class="cursor-pointer px-4 py-2 rounded text-xs font-bold border flex items-center gap-2 hover:bg-slate-700/10 transition" style="background: var(--panel-bg); color: var(--text-main); border-color: var(--panel-border);">
+                        UPLOAD BIBLE <input type="file" id="bibleFile" class="hidden" onchange="uploadFile()">
+                    </label>
+                    
+                    <button onclick="toggleViewRules()" class="px-4 py-2 rounded text-xs font-bold border hover:bg-slate-700/10 transition flex items-center gap-2" style="background: var(--panel-bg); color: var(--text-main); border-color: var(--panel-border);">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+                        VIEW RULES
+                    </button>
+
+                    <button onclick="toggleManual()" class="px-4 py-2 rounded text-xs font-bold border hover:bg-slate-700/10 transition" style="background: var(--panel-bg); color: var(--text-main); border-color: var(--panel-border);">MANUAL</button>
+                </div>
+            </div>
+
+            <div id="manualPanel" class="hidden mt-2 glass-panel p-4 rounded-xl">
+                <textarea id="manualRules" class="w-full h-32 p-3 rounded border text-xs font-mono focus:outline-none" style="border-color: var(--panel-border);" placeholder="# RULE START..."></textarea>
+                <button onclick="uploadManual()" class="mt-2 w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 rounded">ACTIVATE</button>
+            </div>
+
+            <div id="rulesViewerPanel" class="hidden mt-2 glass-panel p-4 rounded-xl max-h-60 overflow-y-auto">
+                <div class="flex justify-between items-center mb-2 border-b pb-2" style="border-color: var(--panel-border)">
+                    <span class="text-xs font-bold" style="color: var(--accent)">CURRENT ACTIVE RULES</span>
+                    <button onclick="toggleViewRules()" class="text-xs font-bold" style="color: var(--text-muted)">CLOSE [X]</button>
+                </div>
+                <div id="rulesViewerContent" class="text-xs font-mono leading-relaxed opacity-90">
+                    </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-5 animate-enter delay-200 flex flex-col h-[600px]">
+            <div class="glass-panel p-1 rounded-t-xl border-b-0 flex items-center justify-between px-4 py-2" style="background: var(--panel-bg)">
+                <span class="text-xs font-bold" style="color: var(--accent)">INPUT SOURCE</span>
+                <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--accent)"></span>
+            </div>
+            
+            <div class="glass-panel p-0 rounded-b-xl flex-grow relative overflow-hidden group border-t-0">
+                <div id="scanner" class="scanner-line"></div>
+                <textarea id="userText" class="w-full h-full p-6 focus:outline-none resize-none text-sm leading-relaxed z-10 relative" placeholder="> Type or upload file..."></textarea>
+                
+                <label class="absolute top-2 right-2 z-20 cursor-pointer bg-slate-700/50 hover:bg-slate-600 text-white p-2 rounded-lg transition border border-slate-500/30 shadow-md" title="Upload Input File (.txt, .docx)">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                    <input type="file" id="inputFile" class="hidden" accept=".txt,.docx" onchange="uploadInputFile()">
+                </label>
+            </div>
+            
+            <button onclick="processText()" class="mt-4 w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-4 rounded-xl shadow-lg transition-all transform hover:scale-[1.02]">
+                INITIATE ANALYSIS
+            </button>
+        </section>
+
+        <section class="lg:col-span-7 animate-enter delay-300 flex flex-col h-[600px]">
+             <div class="glass-panel p-1 rounded-t-xl border-b-0 flex items-center justify-between px-4 py-2" style="background: var(--panel-bg)">
+                <span class="text-xs font-bold text-green-500">INTELLIGENCE REPORT</span>
+                <div class="flex gap-2 opacity-60 hover:opacity-100 transition">
+                    <button onclick="downloadReport('txt')" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white">TXT</button>
+                    <button onclick="downloadReport('docx')" class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-700 hover:bg-blue-600 text-white">DOCX</button>
+                </div>
+            </div>
+            <div class="glass-panel p-6 rounded-b-xl flex-grow border-t-0 overflow-hidden flex flex-col">
+                <div id="outputContainer" class="flex-grow overflow-y-auto pr-2 mb-4">
+                    <div id="outputPlaceholder" class="h-full flex flex-col items-center justify-center opacity-40" style="color: var(--text-muted)">
+                        <p class="text-sm font-mono">NO DATA DETECTED</p>
+                    </div>
+                    <div id="outputContent" class="hidden font-mono text-sm leading-7" style="color: var(--text-main)"></div>
+                </div>
+                <div class="pt-4" style="border-top: 1px solid var(--panel-border);">
+                    <h4 class="text-[10px] font-bold uppercase tracking-widest mb-2" style="color: var(--text-muted)">Applied Rules</h4>
+                    <div id="rulesList" class="flex flex-wrap gap-2 min-h-[30px]"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let currentAnalysis = { text: "", rules: [] };
+        
+        // --- TOGGLES & UI LOGIC ---
+        function toggleManual() {
+            document.getElementById('rulesViewerPanel').classList.add('hidden'); 
+            document.getElementById('manualPanel').classList.toggle('hidden');
+        }
+
+        async function toggleViewRules() {
+            const panel = document.getElementById('rulesViewerPanel');
+            const contentDiv = document.getElementById('rulesViewerContent');
+            
+            document.getElementById('manualPanel').classList.add('hidden');
+            
+            if (!panel.classList.contains('hidden')) {
+                panel.classList.add('hidden');
+                return;
+            }
+
+            panel.classList.remove('hidden');
+            contentDiv.innerHTML = "<span style='color: var(--accent)'>Fetching active protocols...</span>";
+            
+            try {
+                const res = await fetch('/get_active_rules');
+                const data = await res.json();
+                
+                // CHECK: If empty rules
+                if (!data.rules || data.rules.length === 0) {
+                    contentDiv.innerHTML = `
+                        <div class="p-4 rounded border border-yellow-500/30 bg-yellow-500/10 text-center">
+                            <p class="font-bold text-yellow-500 mb-2">⚠ NO ACTIVE PROTOCOLS</p>
+                            <p class="text-xs" style="color: var(--text-main)">You cannot view rules because none are loaded.</p>
+                            <p class="text-xs mt-1" style="color: var(--text-muted)">Please upload a Bible file or use Manual Entry.</p>
+                        </div>`;
+                } else {
+                    // FIXED: Handle strings OR objects correctly to avoid [undefined]
+                    contentDiv.innerHTML = data.rules.map((r, i) => {
+                        // Check if 'r' is just a string or an object with ID/Description
+                        let ruleId = (typeof r === 'object' && r.id) ? r.id : (i + 1);
+                        let ruleText = (typeof r === 'object' && r.description) ? r.description : r;
+                        
+                        // Safety fallback if 'r' is weird
+                        if(typeof ruleText === 'object') ruleText = JSON.stringify(ruleText);
+
+                        return `<div class="mb-1 p-2 border-b transition" style="border-color: var(--panel-border); hover:background-color: rgba(255,255,255,0.05)">
+                            <span style="color: var(--accent)" class="font-bold mr-2">[${ruleId}]</span>
+                            <span style="color: var(--text-main)">${ruleText}</span>
+                        </div>`;
+                    }).join('');
+                }
+            } catch (e) {
+                console.error(e);
+                contentDiv.innerHTML = "<span class='text-red-500'>Error connecting to server.</span>";
+            }
+        }
+
+        // Theme
+        function toggleTheme() {
+            const h = document.documentElement;
+            const t = h.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            h.setAttribute('data-theme', t);
+            document.getElementById('icon-sun').classList.toggle('hidden');
+            document.getElementById('icon-moon').classList.toggle('hidden');
+            initParticles();
+        }
+
+        // Particles
+        const canvas = document.getElementById('particle-canvas'), ctx = canvas.getContext('2d');
+        let particles = [];
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize); resize();
+        
+        function initParticles() {
+            particles = [];
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            for(let i=0; i<80; i++) {
+                particles.push({
+                    x: Math.random()*canvas.width, y: Math.random()*canvas.height,
+                    vx: (Math.random()-.5)*.5, vy: (Math.random()-.5)*.5, size: Math.random()*2,
+                    color: isDark ? (Math.random()>.5 ? 'rgba(6,182,212,' : 'rgba(59,130,246,') : (Math.random()>.5 ? 'rgba(71,85,105,' : 'rgba(37,99,235,')
+                });
+            }
+        }
+        initParticles();
+        function animate() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            particles.forEach(p => {
+                p.x+=p.vx; p.y+=p.vy;
+                if(p.x<0||p.x>canvas.width) p.vx*=-1; if(p.y<0||p.y>canvas.height) p.vy*=-1;
+                ctx.fillStyle = p.color + '0.3)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+            });
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // API Functions
+        async function uploadFile() {
+            const f = document.getElementById('bibleFile').files[0]; if(!f) return;
+            const fd = new FormData(); fd.append('file', f);
+            await fetch('/upload_bible', {method:'POST', body:fd}).then(r=>r.json()).then(d=>status(d.rule_count));
+        }
+
+        async function uploadInputFile() {
+            const f = document.getElementById('inputFile').files[0]; if(!f) return;
+            const fd = new FormData(); fd.append('file', f);
+            document.getElementById('userText').value = "Reading file...";
+            try {
+                const res = await fetch('/extract_text_from_file', {method:'POST', body:fd});
+                const data = await res.json();
+                document.getElementById('userText').value = data.text || "Error reading file.";
+            } catch(e) { alert("File Error"); }
+        }
+
+        async function uploadManual() {
+            const c = document.getElementById('manualRules').value;
+            await fetch('/upload_bible_manual', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({content:c})})
+                .then(r=>r.json()).then(d=>status(d.rule_count));
+        }
+
+        async function processText() {
+            const txt = document.getElementById('userText').value; if(!txt) return;
+            document.getElementById('loading').style.display = 'flex';
+            document.getElementById('scanner').parentElement.classList.add('scanning');
+            
+            try {
+                const res = await fetch('/process_text', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:txt})});
+                const data = await res.json();
+                currentAnalysis = { text: data.corrected_text, rules: data.applied_rules };
+                
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('scanner').parentElement.classList.remove('scanning');
+                document.getElementById('outputPlaceholder').classList.add('hidden');
+                
+                const out = document.getElementById('outputContent');
+                out.classList.remove('hidden'); out.innerHTML = data.highlighted_html;
+                out.classList.remove('animate-enter'); void out.offsetWidth; out.classList.add('animate-enter');
+
+                const rList = document.getElementById('rulesList'); rList.innerHTML = '';
+                if(data.applied_rules) data.applied_rules.forEach(r => {
+                    const s = document.createElement('span');
+                    s.className = "bg-slate-800 text-cyan-300 text-[10px] px-2 py-1 rounded border border-cyan-500/30";
+                    s.innerText = r; rList.appendChild(s);
+                });
+            } catch(e) { document.getElementById('loading').style.display = 'none'; alert('Error'); }
+        }
+
+        async function downloadReport(fmt) {
+            if(!currentAnalysis.text) return;
+            const res = await fetch('/download_report', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({format:fmt, ...currentAnalysis})});
+            const blob = await res.blob(), url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `report.${fmt}`; document.body.appendChild(a); a.click(); a.remove();
+        }
+        
+        function status(n) { document.getElementById('status').innerHTML = `<span class="text-green-500 font-bold">● ONLINE: ${n} Rules</span>`; }
+    </script>
+</body>
+</html>
